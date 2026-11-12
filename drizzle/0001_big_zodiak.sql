@@ -1,0 +1,1 @@
+ALTER TABLE "ranking_results" ADD COLUMN "last_event_date" date NOT NULL;

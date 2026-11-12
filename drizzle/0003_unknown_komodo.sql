@@ -1,0 +1,1 @@
+ALTER TABLE "rankings" ADD COLUMN "min_entrants" integer DEFAULT 0 NOT NULL;

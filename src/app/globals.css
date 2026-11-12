@@ -1,0 +1,34 @@
+/* Global styles: light/dark aware, mobile first. Colors are CSS variables so a theme change is a one-place edit. */
+:root {
+  --bg: #fafafa; --fg: #1a1a1a; --muted: #6b6b6b; --line: #e3e3e3; --card: #ffffff; --accent: #d52b1e;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #141414; --fg: #ececec; --muted: #9a9a9a; --line: #2c2c2c; --card: #1c1c1c; --accent: #ff5a4d; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.site-header { border-bottom: 1px solid var(--line); background: var(--card); }
+.site-header .inner, main, .site-footer { max-width: 860px; margin: 0 auto; padding: 16px; }
+.site-title { font-weight: 700; font-size: 1.1rem; color: var(--fg); }
+.site-title span { color: var(--accent); }
+.site-footer { color: var(--muted); font-size: 0.85rem; }
+h1 { margin: 0.2em 0 0.3em; font-size: 1.6rem; }
+.muted { color: var(--muted); }
+.strong { font-weight: 600; }
+.meta { color: var(--muted); font-size: 0.9rem; margin: 0 0 16px; }
+.cards { display: grid; gap: 12px; padding: 0; list-style: none; }
+.card { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; color: var(--fg); }
+.card:hover { border-color: var(--accent); text-decoration: none; }
+.card .name { font-weight: 600; font-size: 1.05rem; }
+.toolbar { display: flex; justify-content: space-between; align-items: center; margin: 12px 0; font-size: 0.9rem; flex-wrap: wrap; gap: 8px; }
+.table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+table.ranking { width: 100%; border-collapse: collapse; }
+table.ranking th, table.ranking td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.ranking tr:last-child td { border-bottom: none; }
+table.ranking th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+table.ranking .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.ranking tr.low { opacity: 0.45; }
+@media (max-width: 640px) { .secondary { display: none; } }

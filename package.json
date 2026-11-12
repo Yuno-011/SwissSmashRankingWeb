@@ -1,0 +1,37 @@
+{
+  "name": "swiss-smash-rankings",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test src/lib/import/normalize.test.ts src/lib/ranking/glicko2.test.ts src/lib/import/select.test.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "import": "tsx --env-file=.env scripts/import.ts",
+    "explore": "node --env-file=.env scripts/explore.mjs",
+    "samples": "node scripts/samples.mjs",
+    "rank": "tsx --env-file=.env scripts/rank.ts",
+    "discover": "tsx --env-file=.env scripts/discover.ts",
+    "events": "tsx --env-file=.env scripts/events.ts",
+    "db:reset": "tsx --env-file=.env scripts/reset.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "next": "^16.4.6",
+    "postgres": "^4.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "dotenv": "^18.0.10",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}
