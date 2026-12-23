@@ -2,7 +2,7 @@
  * High-level start.gg queries: tournaments, sets, standings and tournament discovery.
  */
 
-import { gql } from "./client";
+import { gql, type GqlOptions } from "./client";
 import type { RawDiscoverTournament, RawEvent, RawSet, RawStanding, RawTournament } from "./types";
 
 /**
@@ -90,20 +90,66 @@ query Standings($eventId: ID!, $page: Int!, $perPage: Int!) {
  * Fetches a tournament and its events.
  *
  * @param slugInput - slug, "tournament/slug" or URL
+ * @param opts - request options
  * @returns the tournament, or null if it does not exist
  */
-export async function fetchTournament(slugInput: string): Promise<RawTournament | null> {
+export async function fetchTournament(slugInput: string, opts?: GqlOptions): Promise<RawTournament | null> {
   const slug = parseTournamentSlug(slugInput);
-  const data = await gql<{ tournament: RawTournament | null }>(TOURNAMENT_Q, { slug: `tournament/${slug}` });
+  const data = await gql<{ tournament: RawTournament | null }>(TOURNAMENT_Q, { slug: `tournament/${slug}` }, opts);
   return data.tournament;
 }
 
-// start.gg rejects requests that would return more than 1000 objects. Sets with many games are heavy,
-// so the page size shrinks when that happens and stays small for the rest of the run.
+/** One page of results of a paginated query. */
+export interface Page<T> {
+  totalPages: number;
+  nodes: T[];
+}
+
+/**
+ * Fetches ONE page of the sets of an event.
+ *
+ * @param eventId - start.gg event id
+ * @param page - page number, starting at 1
+ * @param perPage - sets per page (smaller pages are needed for events with many games)
+ * @param opts - request options
+ * @returns the page's sets and the total number of pages
+ */
+export async function fetchSetsPage(eventId: number, page: number, perPage: number, opts?: GqlOptions): Promise<Page<RawSet>> {
+  const d = await gql<{ event: { sets: { pageInfo: { totalPages: number }; nodes: RawSet[] | null } } }>(
+    SETS_Q, { eventId, page, perPage }, opts);
+  return { totalPages: d.event.sets.pageInfo.totalPages, nodes: d.event.sets.nodes ?? [] };
+}
+
+/**
+ * Fetches ONE page of the final standings of an event.
+ *
+ * @param eventId - start.gg event id
+ * @param page - page number, starting at 1
+ * @param perPage - standings per page
+ * @param opts - request options
+ * @returns the page's standings and the total number of pages
+ */
+export async function fetchStandingsPage(eventId: number, page: number, perPage: number, opts?: GqlOptions): Promise<Page<RawStanding>> {
+  const d = await gql<{ event: { standings: { pageInfo: { totalPages: number }; nodes: RawStanding[] | null } } }>(
+    STANDINGS_Q, { eventId, page, perPage }, opts);
+  return { totalPages: d.event.standings.pageInfo.totalPages, nodes: d.event.standings.nodes ?? [] };
+}
+
+/**
+ * Tells whether an error is start.gg refusing a query because it would return too many objects.
+ * The usual answer is to ask for smaller pages.
+ *
+ * @param e - any thrown value
+ */
+export function isComplexityError(e: unknown): boolean {
+  return e instanceof Error && /complexity/i.test(e.message);
+}
+
+/** Sets per page used by fetchEventSets; shrinks when start.gg rejects a page as too complex. */
 let setsPerPage = 20;
 
 /**
- * Fetches every set of an event (all pages).
+ * Fetches every set of an event (all pages) in one go. Used by the command-line importer.
  * If start.gg rejects a page as too complex, the page size is halved and the fetch restarts.
  *
  * @param eventId - start.gg event id
@@ -115,16 +161,14 @@ export async function fetchEventSets(eventId: number): Promise<RawSet[]> {
     let page = 1, totalPages = 1;
     try {
       while (page <= totalPages) {
-        const d = await gql<{ event: { sets: { pageInfo: { totalPages: number }; nodes: RawSet[] | null } } }>(
-          SETS_Q, { eventId, page, perPage: setsPerPage });
-        totalPages = d.event.sets.pageInfo.totalPages;
-        out.push(...(d.event.sets.nodes ?? []));
+        const d = await fetchSetsPage(eventId, page, setsPerPage);
+        totalPages = d.totalPages;
+        out.push(...d.nodes);
         page++;
       }
       return out;
     } catch (e) {
-      const tooComplex = e instanceof Error && /complexity/i.test(e.message);
-      if (!tooComplex || setsPerPage <= 1) throw e;
+      if (!isComplexityError(e) || setsPerPage <= 1) throw e;
       setsPerPage = Math.max(1, Math.floor(setsPerPage / 2));
       console.warn(`   query too complex, retrying with ${setsPerPage} sets per page`);
     }
@@ -141,10 +185,9 @@ export async function fetchEventStandings(eventId: number): Promise<RawStanding[
   const out: RawStanding[] = [];
   let page = 1, totalPages = 1;
   while (page <= totalPages) {
-    const d = await gql<{ event: { standings: { pageInfo: { totalPages: number }; nodes: RawStanding[] | null } } }>(
-      STANDINGS_Q, { eventId, page, perPage: 50 });
-    totalPages = d.event.standings.pageInfo.totalPages;
-    out.push(...(d.event.standings.nodes ?? []));
+    const d = await fetchStandingsPage(eventId, page, 50);
+    totalPages = d.totalPages;
+    out.push(...d.nodes);
     page++;
   }
   return out;

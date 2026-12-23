@@ -9,29 +9,24 @@ import { parseArgs } from "node:util";
 import { asc, eq } from "drizzle-orm";
 import { closeDb, getDb } from "@/db";
 import { players, rankingResults, rankings } from "@/db/schema";
+import { createRanking, deleteRanking, parseRankingInput, RankingError, updateRanking } from "@/lib/ranking/manage";
 import { recomputeAllStale, recomputeRanking } from "@/lib/ranking/recompute";
-import { DEFAULT_CONFIG } from "@/lib/ranking/compute";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     name: { type: "string" }, slug: { type: "string" }, start: { type: "string" }, end: { type: "string" },
-    "min-events": { type: "string" }, "min-entrants": { type: "string" }, previous: { type: "string" }, all: { type: "boolean", default: false },
+    "min-events": { type: "string" }, "min-entrants": { type: "string" }, previous: { type: "string" },
+    all: { type: "boolean", default: false },
   },
 });
 const [cmd, arg] = positionals;
-/**
- * Turns a ranking name into a URL-friendly slug ("Season 1" -> "season-1").
- */
-const slugify = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-/**
- * Checks the YYYY-MM-DD format.
- */
-const isDate = (s?: string) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
 
 /**
  * Loads a ranking by slug.
  *
+ * @param slug - the ranking's slug
+ * @returns the ranking row
  * @throws if there is none
  */
 async function bySlug(slug: string) {
@@ -41,45 +36,44 @@ async function bySlug(slug: string) {
 }
 
 /**
- * Runs the ranking sub-command given on the command line (create, edit, delete, compute, show, list).
+ * Turns the --previous option into the text value expected by the form parser.
+ *
+ * @param slug - slug of the previous ranking, "none" or undefined
+ * @param fallback - value used when the option is absent
+ * @returns the previous ranking's id as text ("" for none)
+ */
+async function previousId(slug: string | undefined, fallback: string): Promise<string> {
+  if (slug === undefined) return fallback;
+  return slug === "none" ? "" : String((await bySlug(slug)).id);
+}
+
+/**
+ * Runs the sub-command given on the command line: create, edit, delete, compute, list or show.
  */
 async function main() {
   const db = getDb();
   if (cmd === "create") {
-    if (!values.name || !isDate(values.start) || !isDate(values.end)) throw new Error("create needs --name, --start YYYY-MM-DD, --end YYYY-MM-DD");
-    if (values.start! > values.end!) throw new Error("--start must not be after --end");
-    const prev = values.previous ? await bySlug(values.previous) : null;
-    if (prev && prev.endDate >= values.start!) console.warn("WARNING: the previous ranking ends after this one starts.");
-    const [r] = await db.insert(rankings).values({
-      name: values.name, slug: values.slug ?? slugify(values.name), startDate: values.start!, endDate: values.end!,
-      minEvents: Number(values["min-events"] ?? 3), minEntrants: Number(values["min-entrants"] ?? 0), previousRankingId: prev?.id ?? null, config: DEFAULT_CONFIG,
-    }).returning();
-    console.log(`Created "${r.name}" (${r.slug}). Computing...`);
-    console.log(await recomputeRanking(r.id));
+    const id = await createRanking(parseRankingInput({
+      name: values.name, slug: values.slug, startDate: values.start, endDate: values.end,
+      minEvents: values["min-events"] ?? "3", minEntrants: values["min-entrants"] ?? "0",
+      previousRankingId: await previousId(values.previous, ""),
+    }));
+    console.log("Created. Computing...", await recomputeRanking(id));
   } else if (cmd === "edit") {
     if (!arg) throw new Error("edit needs a ranking slug");
     const r = await bySlug(arg);
-    const patch: Partial<typeof rankings.$inferInsert> = {};
-    if (values.name) patch.name = values.name;
-    if (values.start) { if (!isDate(values.start)) throw new Error("--start must be YYYY-MM-DD"); patch.startDate = values.start; }
-    if (values.end) { if (!isDate(values.end)) throw new Error("--end must be YYYY-MM-DD"); patch.endDate = values.end; }
-    if (values["min-events"]) patch.minEvents = Number(values["min-events"]);
-    if (values["min-entrants"]) patch.minEntrants = Number(values["min-entrants"]);
-    if (values.previous) patch.previousRankingId = values.previous === "none" ? null : (await bySlug(values.previous)).id;
-    if (!Object.keys(patch).length) throw new Error("Nothing to change: pass --name/--start/--end/--min-events/--min-entrants/--previous");
-    if ((patch.startDate ?? r.startDate) > (patch.endDate ?? r.endDate)) throw new Error("start must not be after end");
-    if (patch.previousRankingId === r.id) throw new Error("A ranking cannot be its own previous ranking");
-    await db.update(rankings).set({ ...patch, stale: true }).where(eq(rankings.id, r.id));
+    await updateRanking(r.id, parseRankingInput({
+      name: values.name ?? r.name, slug: values.slug ?? r.slug, startDate: values.start ?? r.startDate, endDate: values.end ?? r.endDate,
+      minEvents: values["min-events"] ?? String(r.minEvents), minEntrants: values["min-entrants"] ?? String(r.minEntrants),
+      previousRankingId: await previousId(values.previous, r.previousRankingId ? String(r.previousRankingId) : ""),
+    }));
     console.log("Updated. Recomputed ranking ids (including rankings that build on it):", await recomputeAllStale());
   } else if (cmd === "delete") {
     if (!arg) throw new Error("delete needs a ranking slug");
-    const r = await bySlug(arg);
-    const dependents = await db.select({ slug: rankings.slug }).from(rankings).where(eq(rankings.previousRankingId, r.id));
-    await db.update(rankings).set({ stale: true }).where(eq(rankings.previousRankingId, r.id));
-    await db.delete(rankings).where(eq(rankings.id, r.id));
-    console.log(`Deleted "${r.name}".`);
+    const dependents = await deleteRanking((await bySlug(arg)).id);
+    console.log("Deleted.");
     if (dependents.length) {
-      console.log(`WARNING: ${dependents.map((d) => d.slug).join(", ")} had it as previous ranking and now start from default ratings.`);
+      console.log(`WARNING: ${dependents.join(", ")} had it as previous ranking and now start from default ratings.`);
       console.log("Recomputed:", await recomputeAllStale());
     }
   } else if (cmd === "compute") {
@@ -108,4 +102,4 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e); process.exitCode = 1; }).finally(() => closeDb());
+main().catch((e) => { console.error(e instanceof RankingError ? e.message : e); process.exitCode = 1; }).finally(() => closeDb());

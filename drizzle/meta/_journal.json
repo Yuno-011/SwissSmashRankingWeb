@@ -29,6 +29,13 @@
       "when": 1794478806464,
       "tag": "0003_unknown_komodo",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796903799563,
+      "tag": "0004_natural_blur",
+      "breakpoints": true
     }
   ]
 }

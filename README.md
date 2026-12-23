@@ -6,7 +6,7 @@ Next.js + Postgres (Neon) + Drizzle. Rankings for the Swiss Smash Ultimate scene
 1. Create a free Postgres project on https://neon.tech and copy the **pooled** connection string.
 2. `cp .env.example .env` and fill `STARTGG_TOKEN` and `DATABASE_URL`.
 3. `npm install`
-4. `npm run db:migrate` (creates the tables)
+4. `npm run db:migrate` (creates the tables; run it again after every update that adds a migration)
 5. `npm run import -- lucy-24-monthly --dry-run` (fetch + preview, nothing saved), then without `--dry-run`.
 6. `npm run dev` and open http://localhost:3000
 
@@ -60,3 +60,18 @@ Any import marks all rankings stale; run `rank compute` afterwards.
 ## Code conventions
 Every file starts with a short description and every function, class, interface and component has a doc comment
 (purpose, `@param`, `@returns`, `@throws` when relevant). Please keep doing so when adding code.
+
+## Admin area (`/admin`)
+Everything the command line does can be done in the browser, behind one secret.
+
+1. Put a long random `ADMIN_SECRET` (at least 16 characters) in `.env`. Without it the admin area stays closed.
+2. Open `/admin` and enter the secret. The session lasts 7 days; changing the secret logs everyone out.
+3. **Import**: search a date range (weekends, minimum entrants) or look up one tournament by slug/link. Tournaments with one
+   Ultimate Singles event are imported automatically; with several you tick the events (unticked ones are remembered as skipped).
+   The import runs as a job that advances one small step at a time, so it works on free serverless hosting and can be resumed
+   from its address if you close the tab.
+4. **Events**: fix an event's date, delete an event, bring back skipped events.
+5. **Rankings**: create, edit (recomputes everything that builds on it), delete, recompute.
+
+Security notes: every admin page and every admin action checks the session itself (hiding the URL is not protection); the cookie is
+`httpOnly`, `sameSite=strict` and `secure` in production; wrong secrets are answered after a delay.

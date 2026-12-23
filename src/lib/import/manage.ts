@@ -33,3 +33,29 @@ export async function deleteEvent(startggId: number): Promise<{ name: string; to
     return { name: row.name, tournament: row.tslug };
   });
 }
+
+/**
+ * Pins the date of an imported event (when start.gg's date or our automatic guess is wrong).
+ * The date survives later re-imports, and all rankings are flagged stale.
+ *
+ * @param startggId - start.gg id of the event
+ * @param date - the day as YYYY-MM-DD
+ * @throws if the date is invalid or the event is not in the database
+ */
+export async function setEventDate(startggId: number, date: string): Promise<void> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) !== date)
+    throw new Error("Invalid date.");
+  const db = getDb();
+  const updated = await db.update(events).set({ effectiveDate: date, dateOverridden: true }).where(eq(events.startggId, startggId)).returning({ id: events.id });
+  if (!updated.length) throw new Error("This event is not in the database.");
+  await db.update(rankings).set({ stale: true });
+}
+
+/**
+ * Forgets that an event was skipped, so import proposals include it again.
+ *
+ * @param startggId - start.gg id of the event
+ */
+export async function restoreSkippedEvent(startggId: number): Promise<void> {
+  await getDb().delete(ignoredEvents).where(eq(ignoredEvents.startggId, startggId));
+}

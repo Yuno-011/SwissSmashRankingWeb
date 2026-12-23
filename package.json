@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test src/lib/import/normalize.test.ts src/lib/ranking/glicko2.test.ts src/lib/import/select.test.ts",
+    "test": "node --import tsx --test src/lib/import/normalize.test.ts src/lib/ranking/glicko2.test.ts src/lib/import/select.test.ts src/lib/admin/session.test.ts src/lib/ranking/manage.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "import": "tsx --env-file=.env scripts/import.ts",
@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
-    "next": "^16.4.6",
+    "next": "^16.5.1",
     "postgres": "^4.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

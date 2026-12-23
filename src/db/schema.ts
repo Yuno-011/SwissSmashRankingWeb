@@ -5,6 +5,7 @@
  * sets, games) is the source of truth; rankings are derived data that can be recomputed at any time from it.
  */
 
+import type { JobState } from "@/lib/import/jobTypes";
 import {
   pgTable, serial, text, integer, bigint, boolean, timestamp, date,
   doublePrecision, jsonb, primaryKey, index, type AnyPgColumn,
@@ -195,3 +196,29 @@ export const ignoredEvents = pgTable("ignored_events", {
   name: text("name"),
   at: tstz("at").notNull().defaultNow(),
 });
+
+/**
+ * A step-by-step import started from the admin interface. `state` holds everything needed to continue it;
+ * `lock_until` stops two browser tabs from advancing the same job at the same time.
+ */
+export const importJobs = pgTable("import_jobs", {
+  id: text("id").primaryKey(),
+  status: text("status").notNull(), // "running" | "done" | "cancelled"
+  state: jsonb("state").$type<JobState>().notNull(),
+  lockUntil: tstz("lock_until"),
+  createdAt: tstz("created_at").notNull().defaultNow(),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * Raw pages downloaded from start.gg while an import job runs. They are collected here because each step runs in
+ * a separate short request, and removed once the event has been saved.
+ */
+export const importStaging = pgTable("import_staging", {
+  id: serial("id").primaryKey(),
+  jobId: text("job_id").notNull().references(() => importJobs.id, { onDelete: "cascade" }),
+  eventId: sgId("event_id").notNull(),
+  kind: text("kind").notNull(), // "sets" | "standings"
+  page: integer("page").notNull(),
+  payload: jsonb("payload").notNull(),
+}, (t) => [index("import_staging_job_event_idx").on(t.jobId, t.eventId)]);
